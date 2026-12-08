@@ -71,6 +71,37 @@ func TestInstalledAgentsDeepSeekHarness(t *testing.T) {
 	}
 }
 
+func TestInstalledAgentsAntigravity(t *testing.T) {
+	dir := setTestGeminiHome(t)
+	if err := os.MkdirAll(filepath.Join(dir, "antigravity-cli"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	resetInstalledAgentsCache(t)
+
+	for _, agent := range InstalledAgentsGet() {
+		if agent.Agent != "antigravity" {
+			continue
+		}
+		if agent.Name != "Antigravity CLI" {
+			t.Fatalf("unexpected display name: %q", agent.Name)
+		}
+		if got := AgentDisplayName(agent.Agent); got != agent.Name {
+			t.Fatalf("AgentDisplayName = %q, want %q", got, agent.Name)
+		}
+		if !agent.Installed {
+			t.Fatal("Antigravity CLI data directory should be detected")
+		}
+		if !agent.HasConfig {
+			t.Fatal("Antigravity CLI config should be editable")
+		}
+		if !agent.AutoConfig {
+			t.Fatal("Antigravity CLI should support auto config")
+		}
+		return
+	}
+	t.Fatal("Antigravity CLI is missing from the installation registry")
+}
+
 func TestInstalledAgentsKimiCode(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "kimi-code-data")
 	if err := os.Mkdir(root, 0700); err != nil {

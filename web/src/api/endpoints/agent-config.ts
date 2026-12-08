@@ -110,6 +110,7 @@ export interface AgentAutoConfigInput {
     codex_model_group_id?: number;
     kimi_code_model_group_id?: number;
     gemini_model_group_id?: number;
+    antigravity_model_group_id?: number;
     current_content?: string;
     /** 多文件 agent 的编辑器草稿，按文件 key 索引（Gemini CLI: env / settings）。 */
     current_contents?: Record<string, string>;

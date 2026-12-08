@@ -571,8 +571,8 @@ func TestMergeClaudeSettingsEmptyContent(t *testing.T) {
 }
 
 func TestAgentAutoConfigSupported(t *testing.T) {
-	if !AgentAutoConfigSupported("codex") || !AgentAutoConfigSupported("claude-code") || !AgentAutoConfigSupported("kimi-code") || !AgentAutoConfigSupported("gemini-cli") {
-		t.Fatalf("codex, claude-code, kimi-code and gemini-cli should support auto config")
+	if !AgentAutoConfigSupported("codex") || !AgentAutoConfigSupported("claude-code") || !AgentAutoConfigSupported("kimi-code") || !AgentAutoConfigSupported("gemini-cli") || !AgentAutoConfigSupported("antigravity") {
+		t.Fatalf("codex, claude-code, kimi-code, gemini-cli and antigravity should support auto config")
 	}
 	if AgentAutoConfigSupported("zcode") || AgentAutoConfigSupported("workbuddy") {
 		t.Fatalf("zcode/workbuddy should not support auto config yet")
@@ -719,6 +719,189 @@ func TestAgentAutoConfigPrepareGeminiCLI(t *testing.T) {
 	savedSettings, _ := os.ReadFile(settingsPath)
 	if !strings.Contains(string(savedSettings), `"selectedType": "gemini-api-key"`) {
 		t.Fatalf("settings.json was not saved correctly:\n%s", savedSettings)
+	}
+}
+
+func TestMergeAntigravityConfigPreservesOtherFields(t *testing.T) {
+	content := `{"plugins":{"swarm":{"enabled":true}},"userSettings":{"remoteControlHostname":"node"},"gateway":{"enabled":false,"url":"https://old.example","apiKey":"old-key","wireProtocol":"openai","customHeaders":{"x-other":"keep"}},"models":{"defaultModelId":"old-model","list":[{"modelId":"old-model","maxTokens":4096}]},"caCertPath":"/tmp/ca.pem"}`
+	got, err := mergeAntigravityConfig(content, "sk-new", "http://127.0.0.1:18777", "route-default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]any
+	if err := json.Unmarshal([]byte(got), &result); err != nil {
+		t.Fatal(err)
+	}
+	gateway := result["gateway"].(map[string]any)
+	if gateway["enabled"] != true || gateway["url"] != "http://127.0.0.1:18777" ||
+		gateway["apiKey"] != "sk-new" || gateway["wireProtocol"] != "genai" {
+		t.Fatalf("gateway fields not merged correctly: %#v", gateway)
+	}
+	headers := gateway["customHeaders"].(map[string]any)
+	if headers["x-goog-api-key"] != "sk-new" || headers["x-other"] != "keep" {
+		t.Fatalf("custom headers not merged correctly: %#v", headers)
+	}
+	models := result["models"].(map[string]any)
+	if models["defaultModelId"] != "route-default" {
+		t.Fatalf("default model not set: %#v", models)
+	}
+	list := models["list"].([]any)
+	var routeEntry map[string]any
+	for _, item := range list {
+		entry := item.(map[string]any)
+		if entry["modelId"] == "route-default" {
+			routeEntry = entry
+		}
+	}
+	if routeEntry == nil || routeEntry["maxTokens"] != float64(antigravityDefaultMaxTokens) ||
+		routeEntry["maxOutputTokens"] != float64(antigravityDefaultMaxOutputTokens) {
+		t.Fatalf("new model entry missing token limits: %#v", list)
+	}
+	if result["plugins"] == nil || result["userSettings"] == nil || result["caCertPath"] != "/tmp/ca.pem" {
+		t.Fatalf("unowned fields must be preserved:\n%s", got)
+	}
+}
+
+func TestMergeAntigravityConfigUsesModelMetadata(t *testing.T) {
+	const modelID = "gpt-5-metadata-test"
+	LLMMetadataSet(modelID, LLMMetadata{MaxTokens: 400000, MaxOutputTokens: 128000, SupportsImages: true})
+	t.Cleanup(func() { LLMMetadataSet(modelID, LLMMetadata{}) })
+	content := `{"models":{"defaultModelId":"gpt-5-metadata-test","list":[{"modelId":"gpt-5-metadata-test"}]}}`
+	got, err := mergeAntigravityConfig(content, "sk-new", "http://127.0.0.1:18777", modelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]any
+	if err := json.Unmarshal([]byte(got), &result); err != nil {
+		t.Fatal(err)
+	}
+	entry := result["models"].(map[string]any)["list"].([]any)[0].(map[string]any)
+	if entry["maxTokens"] != float64(400000) || entry["maxOutputTokens"] != float64(128000) || entry["supportsImages"] != true {
+		t.Fatalf("model metadata not applied: %#v", entry)
+	}
+}
+
+func TestMergeAntigravityConfigKeepsModelsWhenNoSelection(t *testing.T) {
+	content := `{"gateway":{"enabled":false},"models":{"defaultModelId":"user-model","list":[{"modelId":"user-model"}]}}`
+	got, err := mergeAntigravityConfig(content, "sk-new", "http://127.0.0.1:18777", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]any
+	if err := json.Unmarshal([]byte(got), &result); err != nil {
+		t.Fatal(err)
+	}
+	models := result["models"].(map[string]any)
+	if models["defaultModelId"] != "user-model" {
+		t.Fatalf("unselected model must be preserved: %#v", models)
+	}
+	if len(models["list"].([]any)) != 1 {
+		t.Fatalf("unselected model list must be preserved: %#v", models["list"])
+	}
+}
+
+func TestAgentAutoConfigPrepareAntigravity(t *testing.T) {
+	setTestGateway()
+	dir := setTestGeminiHome(t)
+	keyID := seedAutoConfigKey(t)
+	seedClaudeModelGroups(t)
+	configDir := filepath.Join(dir, "config")
+	if err := os.MkdirAll(configDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(configDir, "config.json")
+	original := `{"plugins":{"swarm":{"enabled":true}},"models":{"defaultModelId":"old-model"}}`
+	if err := os.WriteFile(configPath, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	settingsDir := filepath.Join(dir, "antigravity-cli")
+	if err := os.MkdirAll(settingsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	settingsPath := filepath.Join(settingsDir, "settings.json")
+	originalSettings := `{"model":"Gemini 4 Neon (High)","trustedWorkspaces":["C:\\Users\\test"]}`
+	if err := os.WriteFile(settingsPath, []byte(originalSettings), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	fileKey, content, files, err := AgentAutoConfigPrepareFiles(model.AgentAutoConfigRequest{
+		Agent: "antigravity", APIKeyID: keyID, AntigravityModelGroupID: 1999001,
+	}, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fileKey != "config" || len(files) != 2 {
+		t.Fatalf("unexpected Antigravity auto config result: key=%q files=%#v", fileKey, files)
+	}
+	var result map[string]any
+	if err := json.Unmarshal([]byte(content), &result); err != nil {
+		t.Fatal(err)
+	}
+	gateway := result["gateway"].(map[string]any)
+	if gateway["url"] != "http://127.0.0.1:18777" || gateway["apiKey"] != "sk-auto-test" {
+		t.Fatalf("Antigravity gateway not configured: %#v", gateway)
+	}
+	if result["models"].(map[string]any)["defaultModelId"] != "route-default" {
+		t.Fatalf("Antigravity model group not written: %#v", result["models"])
+	}
+	var settings map[string]any
+	for _, file := range files {
+		if file.FileKey == "settings" {
+			if err := json.Unmarshal([]byte(file.Content), &settings); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if settings["model"] != "route-default" {
+		t.Fatalf("Antigravity settings model not updated: %#v", settings)
+	}
+	if settings["trustedWorkspaces"] == nil {
+		t.Fatal("unrelated settings.json fields must be preserved")
+	}
+	if disk, _ := os.ReadFile(configPath); string(disk) != original {
+		t.Fatal("preparing Antigravity config must not write config.json")
+	}
+	if disk, _ := os.ReadFile(settingsPath); string(disk) != originalSettings {
+		t.Fatal("preparing Antigravity config must not write settings.json")
+	}
+
+	views, err := AgentConfigList("antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKey := map[string]AgentConfigFileView{}
+	for _, view := range views {
+		byKey[view.Key] = view
+	}
+	if len(views) != 2 || byKey["config"].Path != configPath || byKey["settings"].Path != settingsPath {
+		t.Fatalf("Antigravity config descriptors not resolved: %#v", views)
+	}
+	inputs := make([]AgentConfigSaveInput, 0, len(files))
+	for _, file := range files {
+		inputs = append(inputs, AgentConfigSaveInput{
+			Key: file.FileKey, Content: file.Content, BaseModifiedAt: byKey[file.FileKey].ModifiedAt,
+		})
+	}
+	if err := AgentConfigSave("antigravity", inputs); err != nil {
+		t.Fatalf("save generated Antigravity config: %v", err)
+	}
+	saved, err := os.ReadFile(configPath)
+	if err != nil || !strings.Contains(string(saved), `"defaultModelId": "route-default"`) {
+		t.Fatalf("saved Antigravity config mismatch: %v\n%s", err, saved)
+	}
+	savedSettings, err := os.ReadFile(settingsPath)
+	if err != nil || !strings.Contains(string(savedSettings), `"model": "route-default"`) {
+		t.Fatalf("saved Antigravity settings mismatch: %v\n%s", err, savedSettings)
+	}
+
+	for _, req := range []model.AgentAutoConfigRequest{
+		{Agent: "antigravity", APIKeyID: keyID, AntigravityModelGroupID: -1},
+		{Agent: "antigravity", APIKeyID: keyID, AntigravityModelGroupID: 1999099},
+		{Agent: "gemini-cli", APIKeyID: keyID, AntigravityModelGroupID: 1999001},
+	} {
+		if _, _, err := AgentAutoConfigPrepare(req, context.Background()); err == nil {
+			t.Fatal("invalid Antigravity model selection must be rejected")
+		}
 	}
 }
 

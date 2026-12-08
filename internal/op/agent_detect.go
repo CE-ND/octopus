@@ -39,6 +39,13 @@ func geminiHomeDir() string {
 	return homeJoin(".gemini")
 }
 
+// antigravityHomeDir 是 Antigravity CLI / 桌面版共享的配置根目录。
+// CLI 的会话数据在 ~/.gemini/antigravity-cli，桌面版在 ~/.gemini/antigravity，
+// Enterprise Gateway 配置文件在 ~/.gemini/config/config.json。
+func antigravityHomeDir() string {
+	return homeJoin(".gemini")
+}
+
 func kimiCodeHomeDir() string {
 	if root := strings.TrimSpace(os.Getenv("KIMI_CODE_HOME")); root != "" {
 		return root
@@ -68,6 +75,7 @@ type AgentDefinition struct {
 	AutoConfigFileKey string
 }
 
+// AgentDefinitions 的顺序同时决定拓扑页左侧 Agent 卡片的默认展示顺序（注册表顺序即优先级）。
 var AgentDefinitions = []AgentDefinition{
 	{
 		ID:        "claude-code",
@@ -111,10 +119,31 @@ var AgentDefinitions = []AgentDefinition{
 		AutoConfigFileKey: "profile",
 	},
 	{
-		ID:        "zcode",
-		Name:      "ZCode",
-		Dirs:      envOrHomeDir("ZCODE_HOME", ".zcode"),
-		UAMatches: []string{"zcode"},
+		ID:   "antigravity",
+		Name: "Antigravity CLI",
+		Dirs: func() []string {
+			root := antigravityHomeDir()
+			if root == "" {
+				return nil
+			}
+			return []string{
+				filepath.Join(root, "antigravity-cli"),
+				filepath.Join(root, "antigravity"),
+				filepath.Join(root, "config"),
+			}
+		},
+		UAMatches: []string{"antigravity/cli", "antigravity-cli", "antigravity"},
+		ConfigFiles: func() []AgentConfigFile {
+			root := antigravityHomeDir()
+			if root == "" {
+				return nil
+			}
+			return []AgentConfigFile{
+				{Key: "config", Path: filepath.Join(root, "config", "config.json"), Language: "json", Sensitive: true},
+				{Key: "settings", Path: filepath.Join(root, "antigravity-cli", "settings.json"), Language: "json"},
+			}
+		},
+		AutoConfigFileKey: "config",
 	},
 	{
 		ID:        "kimi-code",
@@ -176,6 +205,12 @@ var AgentDefinitions = []AgentDefinition{
 			}
 		},
 		AutoConfigFileKey: "env",
+	},
+	{
+		ID:        "zcode",
+		Name:      "ZCode",
+		Dirs:      envOrHomeDir("ZCODE_HOME", ".zcode"),
+		UAMatches: []string{"zcode"},
 	},
 }
 

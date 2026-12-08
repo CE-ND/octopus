@@ -61,8 +61,15 @@ func UpdateLLMPrice(ctx context.Context) error {
 	}
 	var rawPrice map[string]struct {
 		Models map[string]struct {
-			ID   string         `json:"id"`
-			Cost model.LLMPrice `json:"cost"`
+			ID    string         `json:"id"`
+			Cost  model.LLMPrice `json:"cost"`
+			Limit struct {
+				Context int `json:"context"`
+				Output  int `json:"output"`
+			} `json:"limit"`
+			Modalities struct {
+				Input []string `json:"input"`
+			} `json:"modalities"`
 		} `json:"models"`
 	}
 	body, err := io.ReadAll(resp.Body)
@@ -77,6 +84,18 @@ func UpdateLLMPrice(ctx context.Context) error {
 		for _, model := range rawPrice[provider].Models {
 			model.ID = strings.ToLower(model.ID)
 			llmPrice[model.ID] = model.Cost
+			supportsImages := false
+			for _, input := range model.Modalities.Input {
+				if strings.EqualFold(strings.TrimSpace(input), "image") {
+					supportsImages = true
+					break
+				}
+			}
+			op.LLMMetadataSet(model.ID, op.LLMMetadata{
+				MaxTokens:       model.Limit.Context,
+				MaxOutputTokens: model.Limit.Output,
+				SupportsImages:  supportsImages,
+			})
 		}
 	}
 	llmPriceLock.Unlock()

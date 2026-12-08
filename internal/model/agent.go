@@ -93,15 +93,16 @@ type ClaudeCodeModelGroups struct {
 
 // AgentAutoConfigRequest 把网关、密钥与选定的模型分组合并进 agent 配置。
 type AgentAutoConfigRequest struct {
-	Agent                string                 `json:"agent"`
-	APIKeyID             int                    `json:"api_key_id"`
-	ModelGroups          *ClaudeCodeModelGroups `json:"model_groups,omitempty"`
-	CodexModelGroupID    int                    `json:"codex_model_group_id,omitempty"`     // 0 表示保留 Codex 当前模型
-	KimiCodeModelGroupID int                    `json:"kimi_code_model_group_id,omitempty"` // Kimi Code 自动配置必填
-	GeminiModelGroupID   int                    `json:"gemini_model_group_id,omitempty"`    // 0 表示保留 Gemini CLI 当前模型
-	CurrentContent       *string                `json:"current_content,omitempty"`          // 单文件 agent 的编辑器草稿；省略时读取磁盘
-	CurrentContents      map[string]string      `json:"current_contents,omitempty"`         // 多文件 agent 的编辑器草稿，按文件 key 索引
-	DSH                  *DshAutoConfigOptions  `json:"dsh,omitempty"`
+	Agent                   string                 `json:"agent"`
+	APIKeyID                int                    `json:"api_key_id"`
+	ModelGroups             *ClaudeCodeModelGroups `json:"model_groups,omitempty"`
+	CodexModelGroupID       int                    `json:"codex_model_group_id,omitempty"`       // 0 表示保留 Codex 当前模型
+	KimiCodeModelGroupID    int                    `json:"kimi_code_model_group_id,omitempty"`   // Kimi Code 自动配置必填
+	GeminiModelGroupID      int                    `json:"gemini_model_group_id,omitempty"`      // 0 表示保留 Gemini CLI 当前模型
+	AntigravityModelGroupID int                    `json:"antigravity_model_group_id,omitempty"` // 0 表示保留 Antigravity CLI 当前模型
+	CurrentContent          *string                `json:"current_content,omitempty"`            // 单文件 agent 的编辑器草稿；省略时读取磁盘
+	CurrentContents         map[string]string      `json:"current_contents,omitempty"`           // 多文件 agent 的编辑器草稿，按文件 key 索引
+	DSH                     *DshAutoConfigOptions  `json:"dsh,omitempty"`
 }
 
 // AgentAutoConfigFile 自动配置写入的单个文件内容。

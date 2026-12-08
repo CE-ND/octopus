@@ -72,6 +72,7 @@ func TestDetectAgentCallerRegistryAgents(t *testing.T) {
 		{map[string]string{"User-Agent": "codebuddy-cli/3.1"}, "codebuddy"},
 		{map[string]string{"User-Agent": "github-copilot-cli/1.0"}, "copilot"},
 		{map[string]string{"User-Agent": "qoder-cli/0.9"}, "qoder"},
+		{map[string]string{"User-Agent": "antigravity/cli/1.5.25 (aidev_client; os_type=windows; arch=amd64)"}, "antigravity"},
 	}
 	for _, tc := range cases {
 		if got := detectAgentCallerWithHeaders(t, tc.headers); got != tc.expected {

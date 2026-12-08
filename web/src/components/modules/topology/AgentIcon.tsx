@@ -1,6 +1,7 @@
 'use client';
 
 import { Bot } from 'lucide-react';
+import Antigravity from '@lobehub/icons/es/Antigravity';
 import ClaudeCode from '@lobehub/icons/es/ClaudeCode';
 import Codex from '@lobehub/icons/es/Codex';
 import DeepSeek from '@lobehub/icons/es/DeepSeek';
@@ -21,6 +22,7 @@ const AGENT_LABELS: Record<string, string> = {
     codex: 'Codex',
     'deepseek-harness': 'DeepSeek Harness',
     'gemini-cli': 'Gemini CLI',
+    antigravity: 'Antigravity CLI',
     zcode: 'ZCode',
     'kimi-code': 'Kimi Code',
     workbuddy: 'WorkBuddy',
@@ -44,6 +46,8 @@ export function AgentIcon({ agent, className }: { agent: string; className?: str
             return <DeepSeek.Color size={20} className={className} />;
         case 'gemini-cli':
             return <GeminiCLI.Color size={20} className={className} />;
+        case 'antigravity':
+            return <Antigravity.Color size={20} className={className} />;
         case 'copilot':
             return <GithubCopilot size={20} className={className} />;
         case 'codebuddy':

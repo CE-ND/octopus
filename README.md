@@ -424,15 +424,29 @@ gemini -p "Hello"
 
 The Gemini CLI card on the topology page also supports auto-configuration: choose an Octopus key and model group to generate patches for `~/.gemini/.env` and `~/.gemini/settings.json`, preserving other environment variables and settings. It takes effect after you review and save.
 
-For Antigravity CLI (`agy`), set the following in `~/.gemini/antigravity-cli/settings.json`:
+For Antigravity CLI (`agy`), write the Enterprise Gateway block to `~/.gemini/config/config.json` (current agy builds no longer use `modelProvider` in `~/.gemini/antigravity-cli/settings.json`):
 
 ```json
 {
-  "modelProvider": "gemini"
+  "gateway": {
+    "enabled": true,
+    "url": "http://127.0.0.1:18777",
+    "apiKey": "sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg",
+    "wireProtocol": "genai",
+    "customHeaders": {
+      "x-goog-api-key": "sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg"
+    }
+  },
+  "models": {
+    "defaultModelId": "gemini-4-neon",
+    "list": [{ "modelId": "gemini-4-neon" }]
+  }
 }
 ```
 
-and provide `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL` through the environment. Use the Octopus root URL without `/v1` or `/v1beta`; the client appends `/v1beta/models/...` itself.
+The Antigravity CLI card on the topology page can also generate this block automatically: choose an Octopus key and an optional model group, review the draft, then save. Use the Octopus root URL without `/v1` or `/v1beta`; agy appends `/v1beta/models/...` itself.
+
+> Note: the `model` field in `~/.gemini/antigravity-cli/settings.json` overrides `models.defaultModelId`. If agy still shows the old model after switching groups, update that field to the new model ID; Octopus auto-config updates it for you.
 
 ---
 

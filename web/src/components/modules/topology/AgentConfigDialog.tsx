@@ -17,6 +17,7 @@ import {
 import { useAPIKeyList, useCreateAPIKey } from '@/api/endpoints/apikey';
 import { useGroupList } from '@/api/endpoints/group';
 import { AgentConfigHeader } from './AgentConfigHeader';
+import { AntigravityConfigContent } from './AntigravityConfigContent';
 import { ClaudeCodeConfigContent } from './ClaudeCodeConfigContent';
 import { CodexConfigContent } from './CodexConfigContent';
 import { DeepSeekHarnessConfigContent } from './DeepSeekHarnessConfigContent';
@@ -104,6 +105,7 @@ export function AgentConfigContent({ agent }: { agent: string }) {
     if (agent === 'codex') return <CodexConfigContent />;
     if (agent === 'deepseek-harness') return <DeepSeekHarnessConfigContent />;
     if (agent === 'gemini-cli') return <GeminiCliConfigContent />;
+    if (agent === 'antigravity') return <AntigravityConfigContent />;
     return <AgentConfigFileContent agent={agent} />;
 }
 

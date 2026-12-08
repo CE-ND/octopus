@@ -20,6 +20,8 @@ import (
 //   - claude-code: 网关和密钥，以及用户明确选择的默认模型/用途模型字段
 //   - gemini-cli:  ~/.gemini/.env 的网关地址/密钥/模型，以及 settings.json 的
 //     security.auth.selectedType 和 model.name；其余行与 JSON 字段逐字保留
+//   - antigravity: ~/.gemini/config/config.json 的 Enterprise Gateway
+//     （gateway / models），保留 plugins、userSettings、caCertPath 等字段
 
 const autoConfigCodexTable = "[model_providers.custom]"
 
@@ -55,10 +57,14 @@ func AgentAutoConfigApply(agent string, apiKeyID int, ctx context.Context) (stri
 }
 
 // AgentAutoConfigPrepareFiles 与 AgentAutoConfigPrepare 相同，但额外返回需要一起
-// 填入多文件 agent 草稿的所有文件（目前为 Gemini CLI 的 .env 和 settings.json）。
+// 填入多文件 agent 草稿的所有文件（Gemini CLI 的 .env/settings.json、
+// Antigravity CLI 的 config.json/settings.json）。
 func AgentAutoConfigPrepareFiles(req model.AgentAutoConfigRequest, ctx context.Context) (string, string, []model.AgentAutoConfigFile, error) {
 	if req.Agent == "gemini-cli" {
 		return prepareGeminiCLI(req, ctx)
+	}
+	if req.Agent == "antigravity" {
+		return prepareAntigravity(req, ctx)
 	}
 	fileKey, content, err := AgentAutoConfigPrepare(req, ctx)
 	if err != nil {
@@ -75,6 +81,11 @@ func AgentAutoConfigPrepare(req model.AgentAutoConfigRequest, ctx context.Contex
 	// Gemini CLI 同时拥有 .env 和 settings.json，交给专用实现生成多文件结果。
 	if req.Agent == "gemini-cli" {
 		fileKey, content, _, err := prepareGeminiCLI(req, ctx)
+		return fileKey, content, err
+	}
+	// Antigravity CLI 同时拥有 config.json 和 settings.json。
+	if req.Agent == "antigravity" {
+		fileKey, content, _, err := prepareAntigravity(req, ctx)
 		return fileKey, content, err
 	}
 	agent := req.Agent
@@ -99,6 +110,9 @@ func AgentAutoConfigPrepare(req model.AgentAutoConfigRequest, ctx context.Contex
 	}
 	if req.GeminiModelGroupID < 0 || (req.GeminiModelGroupID > 0 && agent != "gemini-cli") {
 		return "", "", fmt.Errorf("invalid Gemini CLI model group selection")
+	}
+	if req.AntigravityModelGroupID < 0 || (req.AntigravityModelGroupID > 0 && agent != "antigravity") {
+		return "", "", fmt.Errorf("invalid Antigravity CLI model group selection")
 	}
 	if req.CurrentContents != nil && agent != "gemini-cli" {
 		return "", "", fmt.Errorf("multi-file config drafts are only supported for Gemini CLI")
@@ -250,6 +264,90 @@ func resolveClaudeModelGroups(groups *model.ClaudeCodeModelGroups, supportedMode
 	return selection, nil
 }
 
+// prepareAntigravity 生成 Antigravity CLI 的 config.json 和 settings.json 两个文件补丁。
+// config.json 写 Enterprise Gateway 与模型列表；settings.json 写当前选择的模型，
+// 因为 agy 的 settings.json.model 会覆盖 config.json 的 models.defaultModelId。
+func prepareAntigravity(req model.AgentAutoConfigRequest, ctx context.Context) (string, string, []model.AgentAutoConfigFile, error) {
+	if req.DSH != nil {
+		return "", "", nil, fmt.Errorf("DSH options require DeepSeek Harness")
+	}
+	if req.ModelGroups != nil {
+		return "", "", nil, fmt.Errorf("model group selection is only supported for Claude Code")
+	}
+	if req.CodexModelGroupID != 0 || req.KimiCodeModelGroupID != 0 || req.GeminiModelGroupID != 0 {
+		return "", "", nil, fmt.Errorf("invalid model group selection")
+	}
+	if req.AntigravityModelGroupID < 0 {
+		return "", "", nil, fmt.Errorf("invalid Antigravity CLI model group selection")
+	}
+	var def *AgentDefinition
+	for i := range AgentDefinitions {
+		if AgentDefinitions[i].ID == "antigravity" {
+			def = &AgentDefinitions[i]
+			break
+		}
+	}
+	if def == nil || def.AutoConfigFileKey != "config" {
+		return "", "", nil, fmt.Errorf("agent %q does not support auto config", "antigravity")
+	}
+	key, err := APIKeyGet(req.APIKeyID, ctx)
+	if err != nil {
+		return "", "", nil, fmt.Errorf("api key %d not found: %w", req.APIKeyID, err)
+	}
+	if !key.Enabled {
+		return "", "", nil, fmt.Errorf("api key %d is disabled", req.APIKeyID)
+	}
+	apiKey := strings.TrimSpace(key.APIKey)
+	if apiKey == "" {
+		return "", "", nil, fmt.Errorf("api key %d has an empty value", req.APIKeyID)
+	}
+	selectedModel := ""
+	if req.AntigravityModelGroupID > 0 {
+		selectedModel, err = agentModelGroupName(req.AntigravityModelGroupID, key.SupportedModels, ctx)
+		if err != nil {
+			return "", "", nil, err
+		}
+	}
+
+	configContent, settingsContent := "", ""
+	if req.CurrentContents != nil {
+		configContent = req.CurrentContents["config"]
+		settingsContent = req.CurrentContents["settings"]
+	} else {
+		if req.CurrentContent != nil {
+			configContent = *req.CurrentContent
+		} else {
+			configContent, err = readAgentConfigContent(def, "config")
+			if err != nil {
+				return "", "", nil, err
+			}
+		}
+		settingsContent, err = readAgentConfigContent(def, "settings")
+		if err != nil {
+			return "", "", nil, err
+		}
+	}
+	if err := validateAgentConfigFile("json", configContent); err != nil {
+		return "", "", nil, fmt.Errorf("config.json is not valid JSON: %w", err)
+	}
+	if err := validateAgentConfigFile("json", settingsContent); err != nil {
+		return "", "", nil, fmt.Errorf("settings.json is not valid JSON: %w", err)
+	}
+	patchedConfig, err := mergeAntigravityConfig(configContent, apiKey, gatewayBaseURL(), selectedModel)
+	if err != nil {
+		return "", "", nil, err
+	}
+	patchedSettings, err := mergeAntigravitySettings(settingsContent, selectedModel)
+	if err != nil {
+		return "", "", nil, err
+	}
+	files := []model.AgentAutoConfigFile{
+		{FileKey: "config", Content: patchedConfig},
+		{FileKey: "settings", Content: patchedSettings},
+	}
+	return "config", patchedConfig, files, nil
+}
+
 // prepareGeminiCLI 生成 Gemini CLI 的 .env 和 settings.json 两个文件的补丁。
 // .env 是真正携带密钥的文件；settings.json 只切换认证方式并可选更新 model.name，
 // 因此两个文件必须一起返回给前端草稿，用户确认后由统一保存管线落盘。
@@ -260,7 +358,7 @@ func prepareGeminiCLI(req model.AgentAutoConfigRequest, ctx context.Context) (st
 	if req.ModelGroups != nil {
 		return "", "", nil, fmt.Errorf("model group selection is only supported for Claude Code")
 	}
-	if req.CodexModelGroupID != 0 || req.KimiCodeModelGroupID != 0 {
+	if req.CodexModelGroupID != 0 || req.KimiCodeModelGroupID != 0 || req.AntigravityModelGroupID != 0 {
 		return "", "", nil, fmt.Errorf("invalid model group selection")
 	}
 	if req.GeminiModelGroupID < 0 {

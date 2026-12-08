@@ -435,15 +435,29 @@ gemini -p "你好"
 
 拓扑页的 Gemini CLI 卡片也支持自动配置：选择 Octopus 密钥和模型分组后，会生成 `~/.gemini/.env` 与 `~/.gemini/settings.json` 的补丁，保留其余环境变量和设置，确认保存后生效。
 
-Antigravity CLI（`agy`）在 `~/.gemini/antigravity-cli/settings.json` 中设置：
+Antigravity CLI（`agy`）在 `~/.gemini/config/config.json` 中写入 Enterprise Gateway（当前 agy 已不再使用 `~/.gemini/antigravity-cli/settings.json` 里的 `modelProvider`）：
 
 ```json
 {
-  "modelProvider": "gemini"
+  "gateway": {
+    "enabled": true,
+    "url": "http://127.0.0.1:18777",
+    "apiKey": "sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg",
+    "wireProtocol": "genai",
+    "customHeaders": {
+      "x-goog-api-key": "sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg"
+    }
+  },
+  "models": {
+    "defaultModelId": "gemini-4-neon",
+    "list": [{ "modelId": "gemini-4-neon" }]
+  }
 }
 ```
 
-并通过环境变量设置 `GEMINI_API_KEY` 和 `GOOGLE_GEMINI_BASE_URL`。注意 base URL 只填 Octopus 根地址，不要带 `/v1` 或 `/v1beta`，客户端会自行拼接 `/v1beta/models/...`。
+拓扑页的 Antigravity CLI 卡片也支持自动生成这段配置：选择 Octopus 密钥和可选的模型分组，检查草稿后保存即可。注意 base URL 只填 Octopus 根地址，不要带 `/v1` 或 `/v1beta`，agy 会自行拼接 `/v1beta/models/...`。
+
+> 注意：`~/.gemini/antigravity-cli/settings.json` 的 `model` 字段会覆盖 `models.defaultModelId`。如果切换了分组但 agy 仍显示旧模型，请把该字段改成新的模型 ID；Octopus 自动配置会同步更新它。
 
 
 ---
