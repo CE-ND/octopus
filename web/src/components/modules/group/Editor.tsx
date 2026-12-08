@@ -1,25 +1,34 @@
 'use client';
 
-import { useCallback, useMemo, useState, type FormEvent } from 'react';
-import { Check, ChevronDown, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Check, ChevronDown, Copy, HelpCircle, Loader2, MoreHorizontal, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { AnimatePresence, motion } from 'motion/react';
+import { useCopyToClipboard } from '@uidotdev/usehooks';
 import { useModelChannelList, type LLMChannel } from '@/api/endpoints/model';
+import { useUpdateAnySiteChannelModelRoute, type SiteModelRouteType } from '@/api/endpoints/site-channel';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
+import { toast } from '@/components/common/Toast';
 import { cn } from '@/lib/utils';
 import { getModelIcon } from '@/lib/model-icons';
-import { CopyIconButton } from '@/components/common/CopyButton';
 import type { GroupMode } from '@/api/endpoints/group';
 import type { SelectedMember } from './ItemList';
 import { MemberList } from './ItemList';
-import { matchesGroupName, memberKey, normalizeKey, MODE_LABELS } from './utils';
+import {
+    baseSiteGroupKey,
+    matchesGroupName,
+    memberKey,
+    normalizeKey,
+    siteRouteTypeFromEndpoint,
+    MODE_LABELS,
+} from './utils';
+import { SITE_ROUTE_COLUMN_ORDER } from '@/components/modules/site-channel/constants';
+import { routeTypeLabel } from '@/components/modules/site-channel/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/animate-ui/components/animate/tooltip';
-import { HelpCircle } from 'lucide-react';
-
-
 
 export type GroupEditorValues = {
     name: string;
@@ -186,12 +195,16 @@ function ModelPickerSection({
     onAdd,
     onAutoAdd,
     autoAddDisabled,
+    onChangeRoute,
+    routeChangingKeys,
 }: {
     modelChannels: LLMChannel[];
     selectedMembers: SelectedMember[];
     onAdd: (channel: LLMChannel) => void;
     onAutoAdd: () => void;
     autoAddDisabled: boolean;
+    onChangeRoute: (channel: LLMChannel, routeType: SiteModelRouteType) => void;
+    routeChangingKeys: Set<string>;
 }) {
     const t = useTranslations('group');
     const [searchKeyword, setSearchKeyword] = useState('');
@@ -257,7 +270,8 @@ function ModelPickerSection({
                     </div>
                 ) : (
                     <div className="w-full space-y-1.5">
-                        {filteredSites.map((site) => {
+                        <AnimatePresence initial={false}>
+                            {filteredSites.map((site) => {
                             const siteModels = nodeModels(site);
                             const siteTotal = siteModels.length;
                             const siteSelected = countSelected(siteModels, selectedKeys);
@@ -265,7 +279,7 @@ function ModelPickerSection({
                             const siteExpanded = forceExpand || expanded.has(site.key);
 
                             return (
-                                <div key={site.key}>
+                                <AnimatedTreeItem key={site.key}>
                                     <TreeNodeButton
                                         expanded={siteExpanded}
                                         onClick={() => toggleExpanded(site.key)}
@@ -285,14 +299,15 @@ function ModelPickerSection({
                                                 className="overflow-hidden"
                                             >
                                                 <div className="mt-1 space-y-1 pl-4">
-                                                    {site.accounts.map((account) => {
+                                                    <AnimatePresence initial={false}>
+                                                        {site.accounts.map((account) => {
                                                         const accModels = nodeModels(account);
                                                         const accSelectedCount = countSelected(accModels, selectedKeys);
                                                         const accAvailable = accModels.length - accSelectedCount;
                                                         const accExpanded = forceExpand || expanded.has(account.key);
 
                                                         return (
-                                                            <div key={account.key}>
+                                                            <AnimatedTreeItem key={account.key}>
                                                                 <TreeNodeButton
                                                                     expanded={accExpanded}
                                                                     onClick={() => toggleExpanded(account.key)}
@@ -312,13 +327,14 @@ function ModelPickerSection({
                                                                             className="overflow-hidden"
                                                                         >
                                                                             <div className="mt-1 space-y-1 pl-4">
-                                                                                {account.channels.map((channel) => {
-                                                                                    const chSelected = channel.models.filter((m) => selectedKeys.has(memberKey(m))).length;
-                                                                                    const chAvailable = channel.models.length - chSelected;
-                                                                                    const chExpanded = forceExpand || expanded.has(channel.key);
+                                                                                <AnimatePresence initial={false}>
+                                                                                    {account.channels.map((channel) => {
+                                                                                        const chSelected = channel.models.filter((m) => selectedKeys.has(memberKey(m))).length;
+                                                                                        const chAvailable = channel.models.length - chSelected;
+                                                                                        const chExpanded = forceExpand || expanded.has(channel.key);
 
                                                                                     return (
-                                                                                        <div key={channel.key}>
+                                                                                        <AnimatedTreeItem key={channel.key}>
                                                                                             <TreeNodeButton
                                                                                                 expanded={chExpanded}
                                                                                                 onClick={() => toggleExpanded(channel.key)}
@@ -344,31 +360,34 @@ function ModelPickerSection({
                                                                                                                     model={m}
                                                                                                                     isSelected={selectedKeys.has(memberKey(m))}
                                                                                                                     onAdd={onAdd}
-                                                                                                                    copyTooltip={t('detail.actions.copyName')}
-                                                                                                                    addLabel={t('form.addItem')}
+                                                                                                                    onChangeRoute={onChangeRoute}
+                                                                                                                    routeChanging={routeChangingKeys.has(memberKey(m))}
                                                                                                                 />
                                                                                                             ))}
                                                                                                         </div>
                                                                                                     </motion.div>
                                                                                                 ) : null}
                                                                                             </AnimatePresence>
-                                                                                        </div>
+                                                                                        </AnimatedTreeItem>
                                                                                     );
                                                                                 })}
+                                                                            </AnimatePresence>
                                                                             </div>
                                                                         </motion.div>
                                                                     ) : null}
                                                                 </AnimatePresence>
-                                                            </div>
+                                                            </AnimatedTreeItem>
                                                         );
                                                     })}
+                                                    </AnimatePresence>
                                                 </div>
                                             </motion.div>
                                         ) : null}
                                     </AnimatePresence>
-                                </div>
+                                </AnimatedTreeItem>
                             );
-                        })}
+                            })}
+                        </AnimatePresence>
                     </div>
                 )}
             </div>
@@ -386,6 +405,22 @@ function nodeModels(node: PickerSiteNode | PickerAccountNode | PickerChannelNode
 
 function countSelected(models: LLMChannel[], selectedKeys: Set<string>): number {
     return models.reduce((acc, m) => acc + (selectedKeys.has(memberKey(m)) ? 1 : 0), 0);
+}
+
+/** 列表项增减时统一做高度 + 透明度过渡，避免协议切换导致树节点生硬替换。 */
+function AnimatedTreeItem({ children, className }: { children: ReactNode; className?: string }) {
+    return (
+        <motion.div
+            layout
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className={cn('overflow-hidden', className)}
+        >
+            {children}
+        </motion.div>
+    );
 }
 
 function TreeNodeButton({
@@ -443,22 +478,56 @@ function ModelRow({
     model,
     isSelected,
     onAdd,
-    copyTooltip,
-    addLabel,
+    onChangeRoute,
+    routeChanging,
 }: {
     model: LLMChannel;
     isSelected: boolean;
     onAdd: (channel: LLMChannel) => void;
-    copyTooltip: string;
-    addLabel: string;
+    onChangeRoute: (channel: LLMChannel, routeType: SiteModelRouteType) => void;
+    routeChanging: boolean;
 }) {
+    const t = useTranslations('group');
+    const commonT = useTranslations('common.copy');
     const { Avatar } = getModelIcon(model.name);
+    const [, copyToClipboard] = useCopyToClipboard();
+    const [copied, setCopied] = useState(false);
+    const copyTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+        };
+    }, []);
+
     // 与右侧已选列表的 sourceLabel 一致：站点渠道显示投影出的
     // 站点/账号/分组-协议 完整路径，手动渠道补充协议后缀。
     const isSiteChannel = model.site_id != null;
     const sourceLabel = [model.channel_name, isSiteChannel ? null : model.endpoint_type?.trim()]
         .filter(Boolean)
         .join(' · ');
+    const currentRoute = siteRouteTypeFromEndpoint(model.endpoint_type);
+    const canChangeRoute = isSiteChannel && model.site_account_id != null;
+    const menuItemClass =
+        'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors';
+
+    const handleCopy = useCallback(async () => {
+        if (!model.name) return;
+        try {
+            await copyToClipboard(model.name);
+
+            setCopied(true);
+            toast.success(commonT('success'));
+
+            if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+        } catch (error) {
+            toast.error(commonT('failed'), {
+                description: error instanceof Error ? error.message : String(error),
+            });
+        }
+    }, [commonT, copyToClipboard, model.name]);
+
     return (
         <div
             className={cn(
@@ -484,34 +553,109 @@ function ModelRow({
                 </span>
             </button>
 
-            <Tooltip side="top" sideOffset={8} align="center">
-                <TooltipTrigger>
-                    <CopyIconButton
-                        text={model.name}
-                        className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        copyIconClassName="size-3.5"
-                        checkIconClassName="size-3.5 text-primary"
-                    />
-                </TooltipTrigger>
-                <TooltipContent>{copyTooltip}</TooltipContent>
-            </Tooltip>
+            <Popover>
+                <PopoverTrigger asChild>
+                    <button
+                        type="button"
+                        aria-label={t('form.moreActions')}
+                        className={cn(
+                            'shrink-0 rounded-md p-1 text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                            routeChanging ? 'cursor-wait opacity-70' : 'hover:bg-background hover:text-foreground'
+                        )}
+                    >
+                        {routeChanging ? <Loader2 className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
+                    </button>
+                </PopoverTrigger>
+                <PopoverContent
+                    align="end"
+                    side="bottom"
+                    sideOffset={4}
+                    className="w-52 rounded-xl border border-border/70 bg-card p-1 shadow-xl"
+                >
+                    <button
+                        type="button"
+                        onClick={() => !isSelected && onAdd(model)}
+                        disabled={isSelected}
+                        className={cn(
+                            menuItemClass,
+                            isSelected ? 'cursor-not-allowed text-muted-foreground/60' : 'text-foreground hover:bg-muted'
+                        )}
+                    >
+                        {isSelected ? <Check className="size-3.5 text-primary" /> : <Plus className="size-3.5" />}
+                        <span>{isSelected ? t('form.added') : t('form.add')}</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleCopy}
+                        className={cn(menuItemClass, 'text-foreground hover:bg-muted')}
+                    >
+                        <span className="relative flex size-3.5 shrink-0 items-center justify-center">
+                            <AnimatePresence mode="wait" initial={false}>
+                                {copied ? (
+                                    <motion.span
+                                        key="check"
+                                        className="absolute inset-0 flex items-center justify-center"
+                                        initial={{ scale: 0 }}
+                                        animate={{ scale: 1 }}
+                                        exit={{ scale: 0 }}
+                                    >
+                                        <Check className="size-3.5 text-primary" />
+                                    </motion.span>
+                                ) : (
+                                    <motion.span
+                                        key="copy"
+                                        className="absolute inset-0 flex items-center justify-center"
+                                        initial={{ scale: 0 }}
+                                        animate={{ scale: 1 }}
+                                        exit={{ scale: 0 }}
+                                    >
+                                        <Copy className="size-3.5" />
+                                    </motion.span>
+                                )}
+                            </AnimatePresence>
+                        </span>
+                        <span>{t('detail.actions.copyName')}</span>
+                    </button>
 
-            <button
-                type="button"
-                onClick={() => !isSelected && onAdd(model)}
-                disabled={isSelected}
-                aria-label={isSelected ? model.name : `${addLabel}: ${model.name}`}
-                className={cn(
-                    'shrink-0 rounded-md p-1 text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                    isSelected ? 'cursor-not-allowed opacity-60' : 'hover:bg-background hover:text-foreground'
-                )}
-            >
-                {isSelected ? (
-                    <Check className="size-4 text-primary" />
-                ) : (
-                    <Plus className="size-4" />
-                )}
-            </button>
+                    {canChangeRoute ? (
+                        <>
+                            <div className="my-1 h-px bg-border/60" />
+                            <div className="px-2 pb-1 pt-0.5">
+                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                                    {t('form.upstreamProtocol')}
+                                </div>
+                                <div className="mt-0.5 text-[10px] leading-snug text-muted-foreground/80">
+                                    {t('form.upstreamProtocolHint')}
+                                </div>
+                            </div>
+                            {SITE_ROUTE_COLUMN_ORDER.map((routeType) => {
+                                const active = currentRoute === routeType;
+                                return (
+                                    <button
+                                        key={routeType}
+                                        type="button"
+                                        onClick={() => {
+                                            if (!active && !routeChanging) onChangeRoute(model, routeType);
+                                        }}
+                                        disabled={active || routeChanging}
+                                        className={cn(
+                                            menuItemClass,
+                                            active
+                                                ? 'cursor-default text-primary'
+                                                : routeChanging
+                                                    ? 'cursor-wait text-muted-foreground/60'
+                                                    : 'text-foreground hover:bg-muted'
+                                        )}
+                                    >
+                                        <span className="flex-1">{routeTypeLabel(routeType)}</span>
+                                        {active ? <Check className="size-3.5" /> : null}
+                                    </button>
+                                );
+                            })}
+                        </>
+                    ) : null}
+                </PopoverContent>
+            </Popover>
         </div>
     );
 }
@@ -597,6 +741,7 @@ export function GroupEditor({
 }) {
     const t = useTranslations('group');
     const { data: modelChannels = [] } = useModelChannelList();
+    const routeMutation = useUpdateAnySiteChannelModelRoute();
 
     const [groupName, setGroupName] = useState(initial?.name ?? '');
     const [matchRegex, setMatchRegex] = useState(initial?.match_regex ?? '');
@@ -607,6 +752,7 @@ export function GroupEditor({
     const [maxRetries, setMaxRetries] = useState<number>(initial?.max_retries ?? 3);
     const [selectedMembers, setSelectedMembers] = useState<SelectedMember[]>(initial?.members ?? []);
     const [removingIds, setRemovingIds] = useState<Set<string>>(new Set());
+    const [routeChangingKeys, setRouteChangingKeys] = useState<Set<string>>(new Set());
 
     // 渠道刷新后同步显示信息，保留当前编辑的成员顺序、权重与关联 ID。
     const currentMembers = useMemo<SelectedMember[]>(() => {
@@ -670,6 +816,67 @@ export function GroupEditor({
             return toAdd.length ? [...prev, ...toAdd] : prev;
         });
     }, [matchedModelChannels]);
+
+    const handleChangeRoute = useCallback((model: LLMChannel, routeType: SiteModelRouteType) => {
+        const siteId = model.site_id;
+        const accountId = model.site_account_id;
+        if (siteId == null || accountId == null) return;
+        if (siteRouteTypeFromEndpoint(model.endpoint_type) === routeType) return;
+
+        const key = memberKey(model);
+        if (routeChangingKeys.has(key)) return;
+
+        setRouteChangingKeys((prev) => new Set(prev).add(key));
+        routeMutation.mutate(
+            {
+                siteId,
+                accountId,
+                payload: [{
+                    group_key: baseSiteGroupKey(model.site_group_key),
+                    model_name: model.name,
+                    route_type: routeType,
+                }],
+            },
+            {
+                onSuccess: (account) => {
+                    const groups = account.groups ?? [];
+                    const expectedGroupKey = baseSiteGroupKey(model.site_group_key);
+                    const group = groups.find((item) => item.group_key === expectedGroupKey);
+                    const updatedModel = (group?.models ?? []).find((item) => item.model_name === model.name && item.route_type === routeType);
+                    const projectedChannelID = updatedModel?.projected_channel_id;
+                    const projectedChannels = group?.projected_channels ?? [];
+                    const projectedChannel = (projectedChannelID != null
+                        ? projectedChannels.find((channel) => channel.channel_id === projectedChannelID)
+                        : undefined)
+                        ?? projectedChannels.find((channel) => channel.route_type === routeType);
+                    if (projectedChannel) {
+                        setSelectedMembers((prev) => prev.map((member) => member.id === key
+                            ? {
+                                ...member,
+                                channel_id: projectedChannel.channel_id,
+                                channel_name: projectedChannel.channel_name,
+                                endpoint_type: routeType,
+                                id: `${projectedChannel.channel_id}-${member.name}`,
+                            }
+                            : member));
+                    }
+                    toast.success(t('toast.protocolUpdated'), {
+                        description: `${model.name} → ${routeTypeLabel(routeType)}`,
+                    });
+                },
+                onError: (error) => {
+                    toast.error(t('toast.protocolUpdateFailed'), { description: error.message });
+                },
+                onSettled: () => {
+                    setRouteChangingKeys((prev) => {
+                        const next = new Set(prev);
+                        next.delete(key);
+                        return next;
+                    });
+                },
+            },
+        );
+    }, [routeMutation, routeChangingKeys, t]);
 
     const handleWeightChange = useCallback((id: string, weight: number) => {
         setSelectedMembers((prev) => prev.map((m) => m.id === id ? { ...m, weight } : m));
@@ -876,6 +1083,8 @@ export function GroupEditor({
                                 onAdd={handleAddMember}
                                 onAutoAdd={handleAutoAdd}
                                 autoAddDisabled={autoAddDisabled}
+                                onChangeRoute={handleChangeRoute}
+                                routeChangingKeys={routeChangingKeys}
                             />
                             <SortSection
                                 members={currentMembers}

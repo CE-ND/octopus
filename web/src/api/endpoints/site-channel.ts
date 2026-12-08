@@ -468,6 +468,35 @@ export function useUpdateSiteChannelModelRoutes(siteId: number, accountId: numbe
     });
 }
 
+export type SiteModelRouteMutationInput = {
+    siteId: number;
+    accountId: number;
+    payload: SiteModelRouteUpdateRequest[];
+};
+
+/**
+ * 与 useUpdateSiteChannelModelRoutes 相同，但站点/账号由调用方按每次请求传入。
+ * 供分组编辑器这类会同时展示多个站点模型的跨站点场景使用。
+ */
+export function useUpdateAnySiteChannelModelRoute() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async ({ siteId, accountId, payload }: SiteModelRouteMutationInput) =>
+            apiClient.put<SiteChannelAccountServer>(getAccountPath(siteId, accountId, '/model-routes'), payload),
+        onSuccess: (account, variables) => {
+            const normalizedAccount = normalizeSiteChannelAccount(account);
+            queryClient.setQueryData<SiteChannelCard[]>(['site-channel', 'list'], (cards) =>
+                replaceSiteChannelAccount(cards, variables.siteId, normalizedAccount),
+            );
+            invalidateSiteChannelAndRelated(queryClient);
+        },
+        onError: (error) => {
+            logger.error('site channel model route update failed:', error);
+        },
+    });
+}
+
 export function useCreateSiteChannelKey(siteId: number, accountId: number) {
     const queryClient = useQueryClient();
 
