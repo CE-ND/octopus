@@ -1,6 +1,6 @@
 {
   "name": "octopus-desktop",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "private": true,
   "description": "Desktop wrapper for Octopus",
   "main": "desktop/main.js",
