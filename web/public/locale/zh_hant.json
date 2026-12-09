@@ -281,7 +281,7 @@
             "selectKeyError": "請選擇一把可用的 API 金鑰",
             "keysFailed": "金鑰清單載入失敗，請稍後重試",
             "models": "模型選擇",
-            "modelsHint": "選擇分組寫入 gateway、models.defaultModelId 和 agy settings.json 的 model；不選則保留目前模型設定。",
+            "modelsHint": "選擇分組寫入 gateway、models.defaultModelId 和 agy settings.json 的 model；Gemini 4 系列會自動補齊 Low/Medium/High/Extra 思考等級，不選則保留目前模型設定。",
             "defaultModel": "預設模型分組",
             "keepModels": "保持目前模型設定",
             "currentModel": "目前：{model}",

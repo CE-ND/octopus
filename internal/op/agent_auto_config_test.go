@@ -781,6 +781,40 @@ func TestMergeAntigravityConfigUsesModelMetadata(t *testing.T) {
 	}
 }
 
+func TestMergeAntigravityConfigAddsThinkingVariants(t *testing.T) {
+	content := `{"models":{"defaultModelId":"gemini-4-neon","list":[{"modelId":"gemini-4-neon","maxTokens":1048576,"maxOutputTokens":65536,"supportsImages":true}]}}`
+	got, err := mergeAntigravityConfig(content, "sk-new", "http://127.0.0.1:18777", "gemini-4-neon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]any
+	if err := json.Unmarshal([]byte(got), &result); err != nil {
+		t.Fatal(err)
+	}
+	list := result["models"].(map[string]any)["list"].([]any)
+	byID := map[string]map[string]any{}
+	for _, item := range list {
+		entry := item.(map[string]any)
+		byID[entry["modelId"].(string)] = entry
+	}
+	for _, modelID := range []string{
+		"gemini-4-neon",
+		"gemini-4-neon-low",
+		"gemini-4-neon-medium",
+		"gemini-4-neon-high",
+		"gemini-4-neon-xhigh",
+	} {
+		entry, ok := byID[modelID]
+		if !ok {
+			t.Fatalf("missing thinking variant %q: %#v", modelID, list)
+		}
+		if entry["maxTokens"] != float64(1048576) || entry["maxOutputTokens"] != float64(65536) ||
+			entry["supportsImages"] != true {
+			t.Fatalf("thinking variant %q does not inherit base limits: %#v", modelID, entry)
+		}
+	}
+}
+
 func TestMergeAntigravityConfigKeepsModelsWhenNoSelection(t *testing.T) {
 	content := `{"gateway":{"enabled":false},"models":{"defaultModelId":"user-model","list":[{"modelId":"user-model"}]}}`
 	got, err := mergeAntigravityConfig(content, "sk-new", "http://127.0.0.1:18777", "")

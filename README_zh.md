@@ -455,7 +455,7 @@ Antigravity CLI（`agy`）在 `~/.gemini/config/config.json` 中写入 Enterpris
 }
 ```
 
-拓扑页的 Antigravity CLI 卡片也支持自动生成这段配置：选择 Octopus 密钥和可选的模型分组，检查草稿后保存即可。注意 base URL 只填 Octopus 根地址，不要带 `/v1` 或 `/v1beta`，agy 会自行拼接 `/v1beta/models/...`。
+拓扑页的 Antigravity CLI 卡片也支持自动生成这段配置：选择 Octopus 密钥和可选的模型分组，检查草稿后保存即可。注意 base URL 只填 Octopus 根地址，不要带 `/v1` 或 `/v1beta`，agy 会自行拼接 `/v1beta/models/...`。Gemini 4 系列会自动在 `models.list` 中补齐 `-low`、`-medium`、`-high`、`-xhigh` 思考等级变体，Antigravity 的模型选择器即可显示思考强度选项。
 
 > 注意：`~/.gemini/antigravity-cli/settings.json` 的 `model` 字段会覆盖 `models.defaultModelId`。如果切换了分组但 agy 仍显示旧模型，请把该字段改成新的模型 ID；Octopus 自动配置会同步更新它。
 

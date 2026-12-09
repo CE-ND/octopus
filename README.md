@@ -444,7 +444,7 @@ For Antigravity CLI (`agy`), write the Enterprise Gateway block to `~/.gemini/co
 }
 ```
 
-The Antigravity CLI card on the topology page can also generate this block automatically: choose an Octopus key and an optional model group, review the draft, then save. Use the Octopus root URL without `/v1` or `/v1beta`; agy appends `/v1beta/models/...` itself.
+The Antigravity CLI card on the topology page can also generate this block automatically: choose an Octopus key and an optional model group, review the draft, then save. Use the Octopus root URL without `/v1` or `/v1beta`; agy appends `/v1beta/models/...` itself. For Gemini 4 models the auto-config also adds the `-low`, `-medium`, `-high` and `-xhigh` thinking-level variants to `models.list`, so the Antigravity model selector shows the thinking-level options.
 
 > Note: the `model` field in `~/.gemini/antigravity-cli/settings.json` overrides `models.defaultModelId`. If agy still shows the old model after switching groups, update that field to the new model ID; Octopus auto-config updates it for you.
 

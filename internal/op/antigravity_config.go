@@ -14,6 +14,26 @@ const (
 	antigravityDefaultMaxOutputTokens = 8192
 )
 
+// Antigravity 把“思考强度”建模成独立的模型变体：选择一个等级实际上是在选择
+// <modelId>-low / -medium / -high / -xhigh 这样的模型 ID，再由客户端把后缀
+// 还原成基础模型 ID + thinking level 发往网关。只在 models.list 里写基础模型时，
+// 模型选择器只会显示默认等级，没有可切换的思考强度。
+var antigravityThinkingLevelsByModel = map[string][]string{
+	"gemini-4-neon":     {"low", "medium", "high", "xhigh"},
+	"gemini-4-hydrogen": {"low", "medium", "high", "xhigh"},
+	"gemini-4-carbon":   {"low", "medium", "high"},
+	"gemini-4-argon":    {"low", "medium", "high"},
+	"gemini-3.8-flash":  {"low", "medium", "high"},
+	"gemini-3.7-flash":  {"low", "medium", "high"},
+	"gemini-3.6-flash":  {"low", "medium", "high"},
+	"gemini-3.5-flash":  {"low", "medium", "high"},
+	"gemini-3.1-pro":    {"low", "high"},
+}
+
+func antigravityThinkingLevels(modelID string) []string {
+	return antigravityThinkingLevelsByModel[strings.ToLower(strings.TrimSpace(modelID))]
+}
+
 func setJSONValue(parent map[string]json.RawMessage, key string, value any) {
 	encoded, _ := json.Marshal(value)
 	parent[key] = encoded
@@ -61,6 +81,7 @@ func mergeAntigravityConfig(content, apiKey, apiBaseURL, selectedModel string) (
 			return "", err
 		}
 		list = antigravityUpsertModel(list, selectedModel)
+		list = antigravityAddThinkingVariants(list, selectedModel)
 		setJSONValue(models, "list", list)
 		setGeminiJSONObject(root, "models", models)
 	}
@@ -99,6 +120,59 @@ func antigravityUpsertModel(list []map[string]json.RawMessage, modelID string) [
 	setGeminiJSONString(entry, "modelId", modelID)
 	ensureAntigravityModelLimits(entry, modelID)
 	return append(list, entry)
+}
+
+// antigravityAddThinkingVariants 为基础模型补齐思考强度变体。
+// 变体继承基础模型的 token/图片能力，但刻意不写 displayName，让 Antigravity
+// 使用内置目录中的 “(Low)”/“(Medium)”/“(High)”/“(XHigh)” 名称。
+func antigravityAddThinkingVariants(list []map[string]json.RawMessage, modelID string) []map[string]json.RawMessage {
+	levels := antigravityThinkingLevels(modelID)
+	if len(levels) == 0 {
+		return list
+	}
+	var base map[string]json.RawMessage
+	for _, item := range list {
+		var existing string
+		if raw, ok := item["modelId"]; ok {
+			_ = json.Unmarshal(raw, &existing)
+		}
+		if existing == modelID {
+			base = item
+			break
+		}
+	}
+	if base == nil {
+		return list
+	}
+	for _, level := range levels {
+		variantID := modelID + "-" + level
+		if antigravityModelExists(list, variantID) {
+			continue
+		}
+		entry := map[string]json.RawMessage{}
+		setGeminiJSONString(entry, "modelId", variantID)
+		for _, key := range []string{"maxTokens", "maxOutputTokens", "supportsImages"} {
+			if value, ok := base[key]; ok {
+				entry[key] = value
+			}
+		}
+		ensureAntigravityModelLimits(entry, variantID)
+		list = append(list, entry)
+	}
+	return list
+}
+
+func antigravityModelExists(list []map[string]json.RawMessage, modelID string) bool {
+	for _, item := range list {
+		var existing string
+		if raw, ok := item["modelId"]; ok {
+			_ = json.Unmarshal(raw, &existing)
+		}
+		if existing == modelID {
+			return true
+		}
+	}
+	return false
 }
 
 // ensureAntigravityModelLimits 为模型补齐 agy 需要的上下文/输出/图片能力。

@@ -281,7 +281,7 @@
             "selectKeyError": "Select an enabled API key",
             "keysFailed": "Unable to load API keys. Please try again.",
             "models": "Model selection",
-            "modelsHint": "Choose a group for gateway, models.defaultModelId and agy settings.json model; leave empty to keep the current model configuration.",
+            "modelsHint": "Choose a group for gateway, models.defaultModelId and agy settings.json model; Gemini 4 models automatically include their thinking-level variants. Leave empty to keep the current model configuration.",
             "defaultModel": "Default model group",
             "keepModels": "Keep current model configuration",
             "currentModel": "Current: {model}",
